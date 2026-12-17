@@ -1,0 +1,10 @@
+# Non-secret values used only by CI for `helm lint` and template checks.
+dsh:
+  model:
+    baseURL: ""
+onebot:
+  config:
+    allowedChats:
+      - private:12345
+    admins:
+      - "12345"

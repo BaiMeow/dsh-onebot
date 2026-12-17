@@ -1,0 +1,50 @@
+{
+  "name": "@local/dsh-onebot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OneBot v11 bridge for DSH: workspace code handlers first, persistent DSH session as the self-programming fallback",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BaiMeow/dsh-onebot.git"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "templates",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.2"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "~3.20.0",
+    "ws": "^8.18.0"
+  },
+  "license": "MIT"
+}

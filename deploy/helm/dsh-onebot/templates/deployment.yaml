@@ -1,0 +1,146 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "dsh-onebot.fullname" . }}
+  labels:
+    {{- include "dsh-onebot.labels" . | nindent 4 }}
+spec:
+  # DSH sessions, the workspace, and the QQ bot account are single-writer state.
+  # Do not scale this Deployment above one replica.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "dsh-onebot.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dsh-onebot.selectorLabels" . | nindent 8 }}
+        {{- with .Values.extraPodLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/overlay: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum | quote }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: dsh
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --patch
+            - /etc/dsh/overlay.yml
+            {{- if .Values.dsh.web.publicUrl }}
+            - --public-url
+            - {{ .Values.dsh.web.publicUrl | quote }}
+            {{- end }}
+            {{- range .Values.dsh.web.trustedHosts }}
+            - --trusted-host
+            - {{ . | quote }}
+            {{- end }}
+            {{- range .Values.dsh.web.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: DSH_HOME
+              value: /home/node/.dsh
+            - name: HOME
+              value: /workspace
+            - name: DSH_WEB_PORT
+              value: {{ .Values.dsh.web.port | quote }}
+            - name: TZ
+              value: {{ .Values.dsh.timeZone | quote }}
+            - name: DSH_TELEMETRY_DISABLED
+              value: {{ ternary "1" "0" .Values.dsh.telemetryDisabled | quote }}
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            {{- with .Values.dsh.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secret.existingSecret }}
+          ports:
+            - name: web
+              containerPort: {{ .Values.dsh.web.port }}
+            - name: onebot
+              containerPort: {{ .Values.onebot.config.onebot.port }}
+          startupProbe:
+            exec:
+              command:
+                - node
+                - /usr/local/bin/dsh-probe.cjs
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - /usr/local/bin/dsh-probe.cjs
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - node
+                - /usr/local/bin/dsh-probe.cjs
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: dsh-home
+              mountPath: /home/node/.dsh
+            - name: workspace
+              mountPath: /workspace
+            - name: overlay
+              mountPath: /etc/dsh/overlay.yml
+              subPath: overlay.yml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: dsh-home
+          persistentVolumeClaim:
+            claimName: {{ include "dsh-onebot.dshHomeClaim" . }}
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: {{ include "dsh-onebot.workspaceClaim" . }}
+        - name: overlay
+          configMap:
+            name: {{ include "dsh-onebot.overlayName" . }}
+            items:
+              - key: overlay.yml
+                path: overlay.yml
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,39 @@
+{{- if not .Values.persistence.dshHome.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "dsh-onebot.fullname" . }}-dsh-home
+  labels:
+    {{- include "dsh-onebot.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.persistence.dshHome.storageClass }}
+  storageClassName: {{ .Values.persistence.dshHome.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.dshHome.size | quote }}
+{{- end }}
+---
+{{- if not .Values.persistence.workspace.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "dsh-onebot.fullname" . }}-workspace
+  labels:
+    {{- include "dsh-onebot.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.persistence.workspace.storageClass }}
+  storageClassName: {{ .Values.persistence.workspace.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.workspace.size | quote }}
+{{- end }}

@@ -1,0 +1,12 @@
+.git
+.gitignore
+.gitattributes
+.github
+.deploy-tmp
+**/node_modules
+dsh-onebot/node_modules
+bot/data
+deploy/helm
+deploy/values.local.yaml
+tests
+*.log

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <path d="M18 5.4v3.2" stroke="#476784" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="18" cy="4" r="1.9" fill="#E49A3F"/>
+  <path d="M9.7 9.4h16.6a4.2 4.2 0 0 1 4.2 4.2v9.2a4.2 4.2 0 0 1-4.2 4.2h-7.7L13 31.3v-4.3H9.7a4.2 4.2 0 0 1-4.2-4.2v-9.2a4.2 4.2 0 0 1 4.2-4.2Z" fill="url(#bot-face)" stroke="#35516C" stroke-width="1.6" stroke-linejoin="round"/>
+  <circle cx="14" cy="17.6" r="1.7" fill="#F4FAFE"/>
+  <circle cx="22" cy="17.6" r="1.7" fill="#F4FAFE"/>
+  <path d="M14.4 22.1c1.1.8 2.3 1.2 3.6 1.2s2.5-.4 3.6-1.2" stroke="#F4FAFE" stroke-width="1.6" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="bot-face" x1="9" y1="10" x2="27" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D95B7"/>
+      <stop offset="1" stop-color="#3E6787"/>
+    </linearGradient>
+  </defs>
+</svg>

@@ -1,0 +1,68 @@
+#!/bin/sh
+set -eu
+
+DSH_HOME="${DSH_HOME:-/home/node/.dsh}"
+DSH_WEB_PORT="${DSH_WEB_PORT:-3080}"
+export DSH_HOME DSH_WEB_PORT
+
+case "${DSH_WEB_PORT}" in
+  ''|*[!0-9]*)
+    echo "dsh-entrypoint: DSH_WEB_PORT must be a port number" >&2
+    exit 1
+    ;;
+esac
+
+# A profile patch below inserts the plugin row by package name. The package is
+# baked into the image at /opt/dsh-onebot; expose it to the web profile's module
+# resolution. The symlink is recreated on every start so image upgrades replace
+# the plugin code even though the DSH home is a persistent volume.
+PROFILE_DIR="${DSH_HOME}/profiles/web"
+PLUGIN_LINK="${PROFILE_DIR}/node_modules/@local/dsh-onebot"
+mkdir -p "${PROFILE_DIR}/node_modules/@local"
+if [ -L "${PLUGIN_LINK}" ] || [ ! -e "${PLUGIN_LINK}" ]; then
+  ln -sfn /opt/dsh-onebot "${PLUGIN_LINK}"
+elif [ -d "${PLUGIN_LINK}" ]; then
+  echo "dsh-entrypoint: ${PLUGIN_LINK} is a real directory; leaving it in place instead of linking the image copy" >&2
+else
+  echo "dsh-entrypoint: ${PLUGIN_LINK} exists and is not a symlink; leaving it unchanged" >&2
+fi
+
+relay_pid=""
+dsh_pid=""
+
+cleanup() {
+  trap - INT TERM
+  if [ -n "${dsh_pid}" ]; then
+    kill -TERM "${dsh_pid}" 2>/dev/null || true
+  fi
+  if [ -n "${relay_pid}" ]; then
+    kill -TERM "${relay_pid}" 2>/dev/null || true
+  fi
+  if [ -n "${dsh_pid}" ]; then
+    wait "${dsh_pid}" 2>/dev/null || true
+  fi
+  if [ -n "${relay_pid}" ]; then
+    wait "${relay_pid}" 2>/dev/null || true
+  fi
+}
+
+trap 'cleanup; exit 143' INT TERM
+
+# DSH rejects wildcard Web listeners. Keep DSH on loopback and relay a concrete
+# Pod address to it. The relay preserves the request bytes, including Host,
+# Origin, cookies, token links and WebSocket upgrades.
+node /usr/local/bin/dsh-web-relay.cjs "${DSH_WEB_PORT}" &
+relay_pid=$!
+
+# Launcher options such as --patch must come before the Web app's own flags:
+# the launcher stops parsing its options at the first app flag. The image
+# default and Helm chart therefore pass the profile patch overlay in "$@" and
+# the fixed Web flags follow it.
+dsh-container web "$@" --host 127.0.0.1 --port "${DSH_WEB_PORT}" --no-open &
+dsh_pid=$!
+
+wait "${dsh_pid}"
+status=$?
+dsh_pid=""
+cleanup
+exit "${status}"

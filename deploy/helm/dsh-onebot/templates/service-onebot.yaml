@@ -1,0 +1,19 @@
+{{- if eq .Values.onebot.config.onebot.mode "reverse" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "dsh-onebot.fullname" . }}-onebot
+  labels:
+    {{- include "dsh-onebot.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.onebot.service.type }}
+  selector:
+    {{- include "dsh-onebot.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: onebot
+      port: {{ .Values.onebot.config.onebot.port }}
+      targetPort: onebot
+      {{- if .Values.onebot.service.nodePort }}
+      nodePort: {{ .Values.onebot.service.nodePort }}
+      {{- end }}
+{{- end }}

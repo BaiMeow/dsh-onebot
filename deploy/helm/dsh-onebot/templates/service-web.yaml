@@ -1,0 +1,16 @@
+{{- if .Values.dsh.web.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "dsh-onebot.fullname" . }}-web
+  labels:
+    {{- include "dsh-onebot.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.dsh.web.service.type }}
+  selector:
+    {{- include "dsh-onebot.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: web
+      port: {{ .Values.dsh.web.service.port }}
+      targetPort: web
+{{- end }}

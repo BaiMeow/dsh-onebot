@@ -1,0 +1,50 @@
+# Default profile overlay for the standalone Docker image.
+#
+# Helm supplies its own ConfigMap-rendered overlay with literal values. This
+# file exists so the image can also be run with `docker run`; required inputs
+# are read from the launch environment:
+#   ONEBOT_ALLOWED_CHATS_JSON   JSON array of allowed chat keys
+#   ONEBOT_ADMINS_JSON          JSON array of admin QQ ids
+#   ONEBOT_ACCESS_TOKEN         OneBot access token (see accessTokenEnv below)
+#   DEEPSEEK_API_KEY            model provider key
+# Optional inputs include ONEBOT_MODE, ONEBOT_URL, DEEPSEEK_BASE_URL,
+# DSH_PROVIDER, DSH_MODEL and DSH_REASONING_EFFORT.
+
+- insert:
+    - id: onebot
+      name: '@local/dsh-onebot'
+      config:
+        enabled: true
+        scaffold: true
+        workspace: /workspace
+        handlersDir: bot/handlers
+        dataFile: bot/data/state.json
+        allowedChats: !!js JSON.parse(process.env.ONEBOT_ALLOWED_CHATS_JSON)
+        admins: !!js JSON.parse(process.env.ONEBOT_ADMINS_JSON)
+        onebot:
+          mode: !!js process.env.ONEBOT_MODE || 'reverse'
+          host: !!js process.env.ONEBOT_HOST || '0.0.0.0'
+          port: !!js Number(process.env.ONEBOT_PORT || 8765)
+          path: !!js process.env.ONEBOT_PATH || '/'
+          url: !!js process.env.ONEBOT_URL || 'ws://127.0.0.1:3001'
+          accessTokenEnv: !!js process.env.ONEBOT_ACCESS_TOKEN_ENV || 'ONEBOT_ACCESS_TOKEN'
+          allowedOrigins: !!js JSON.parse(process.env.ONEBOT_ALLOWED_ORIGINS_JSON || '[]')
+          actionTimeoutMs: !!js Number(process.env.ONEBOT_ACTION_TIMEOUT_MS || 15000)
+          heartbeatMs: !!js Number(process.env.ONEBOT_HEARTBEAT_MS || 30000)
+        llm:
+          enabled: !!js process.env.ONEBOT_LLM_ENABLED !== 'false'
+          allowedChats: !!js JSON.parse(process.env.ONEBOT_LLM_ALLOWED_CHATS_JSON || '[]')
+          allowedUsers: !!js JSON.parse(process.env.ONEBOT_LLM_ALLOWED_USERS_JSON || '[]')
+
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: !!js process.env.DSH_PROVIDER || 'deepseek-official'
+    model: !!js process.env.DSH_MODEL || 'deepseek-flash'
+    reasoningEffort: !!js process.env.DSH_REASONING_EFFORT || 'max'
+
+- id: llm-deepseek
+  name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+  config:
+    apiKeyEnv: !!js process.env.DSH_API_KEY_ENV || 'DEEPSEEK_API_KEY'
+    baseURL: !!js process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'

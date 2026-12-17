@@ -1,0 +1,46 @@
+# DSH OneBot v11 self-programming bot.
+# The workspace below is both the handler workspace and the cwd of the DSH
+# session that takes over when no handler matches or a handler throws.
+- insert:
+    - id: onebot
+      name: '@local/dsh-onebot'
+      config:
+        enabled: true
+        workspace: '~/dsh-onebot-workspace'
+        handlersDir: 'bot/handlers'
+        dataFile: 'bot/data/state.json'
+        allowedChats: []
+        admins: []
+        sessionMode: 'chat'
+        groupRequireAt: false
+        quoteReply: false
+        mentionInGroup: true
+        maxMessageChars: 1500
+        historyLimit: 12
+        timeZone: 'Asia/Shanghai'
+        scaffold: true
+        onebot:
+          mode: 'reverse'
+          host: '127.0.0.1'
+          port: 8765
+          path: '/'
+          url: 'ws://127.0.0.1:3001'
+          accessToken: ''
+          allowedOrigins: []
+          actionTimeoutMs: 15000
+          heartbeatMs: 30000
+        llm:
+          enabled: true
+          allowedChats: []
+          allowedUsers: []
+          provider: ''
+          model: ''
+          reasoningEffort: ''
+          agentPreset: ''
+          timeoutMs: 300000
+          maxConcurrency: 1
+          cancelOnTimeout: true
+          permissionPreset: 'workspace-write'
+          approvalPolicy: 'never'
+          fallbackErrorMessage: '抱歉，处理这条消息时出错了，请稍后再试。'
+          emptyReplyMessage: '我暂时没有可回复的内容。'

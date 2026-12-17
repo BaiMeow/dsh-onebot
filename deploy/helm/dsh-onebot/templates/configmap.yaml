@@ -1,0 +1,20 @@
+{{- if ne .Values.onebot.config.workspace "/workspace" -}}
+{{- fail "onebot.config.workspace must be /workspace: this chart mounts the workspace PVC at /workspace and runs with a read-only root filesystem" -}}
+{{- end -}}
+{{- $allowedChats := default (list) .Values.onebot.config.allowedChats -}}
+{{- if or (eq (len $allowedChats) 0) (has "private:REPLACE_ME" $allowedChats) -}}
+{{- fail "onebot.config.allowedChats is not configured: set private:<id>/group:<id> chat keys, or [\"*\"] to explicitly allow all chats" -}}
+{{- end -}}
+{{- $admins := default (list) .Values.onebot.config.admins -}}
+{{- if or (eq (len $admins) 0) (has "REPLACE_ME" $admins) -}}
+{{- fail "onebot.config.admins is not configured: set the QQ ids that may approve risky operations" -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dsh-onebot.overlayName" . }}
+  labels:
+    {{- include "dsh-onebot.labels" . | nindent 4 }}
+data:
+  overlay.yml: |
+{{ include "dsh-onebot.overlay" . | indent 4 }}

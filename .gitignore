@@ -1,0 +1,22 @@
+# Local DSH state and credentials
+.dsh/
+.env
+.env.*
+!.env.example
+.credentials.yaml
+credentials*.json
+*.pem
+*.key
+
+# Bot runtime data
+bot/data/
+
+# Dependencies and build artifacts
+**/node_modules/
+*.log
+*.tgz
+deploy/values.local.yaml
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

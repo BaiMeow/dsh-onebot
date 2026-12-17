@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OneBot self-programming bot",
+    "description": "Connects to OneBot v11 over WebSocket. Workspace handlers answer matching messages first; on a missing handler or handler error, a persistent DSH session in the same workspace takes over. State-changing tool calls triggered by non-admin users are blocked until a configured admin QQ approves them in QQ (/approve or /deny); ordinary chat and read-only tools do not need approval. Configure the endpoint, allowlists, admin QQ ids, and optional model from Settings → OneBot bot; allowlist/behavior changes apply live, while connection or workspace changes restart the OneBot runtime. Handler code runs in the DSH host process."
+  }
+}

@@ -1,0 +1,145 @@
+# Image containing DSH and @local/dsh-onebot. The GitHub workflow publishes it
+# to GHCR; override this for another registry.
+image:
+  repository: ghcr.io/baimeow/dsh-onebot
+  tag: "0.3.0-rc.2"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Existing Secret. It must provide:
+#   DEEPSEEK_API_KEY     - key for the model provider
+#   ONEBOT_ACCESS_TOKEN  - token expected/provided by the OneBot connection
+# Put the same OneBot token in the OneBot implementation's reverse WS config.
+secret:
+  existingSecret: dsh-onebot-secrets
+
+dsh:
+  timeZone: Asia/Shanghai
+  telemetryDisabled: true
+  extraEnv: []
+
+  web:
+    # DSH stays on 127.0.0.1 inside the Pod; the image entrypoint relays this
+    # port from the Pod IP so kubectl port-forward and Service traffic work.
+    port: 3080
+    publicUrl: ""
+    trustedHosts: []
+    # Extra flags are appended after the entrypoint's Web flags. Do not
+    # override --host/--port/--no-open or enable TLS on the loopback listener:
+    # the relay and exec probes assume plain HTTP on 127.0.0.1.
+    extraArgs: []
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 3080
+
+  # DSH model route. `deepseek-official` is the API-key route; avoid the
+  # desktop account login in a cluster. Leave baseURL empty for the official
+  # DeepSeek endpoint, or set it to a compatible API gateway.
+  model:
+    provider: deepseek-official
+    name: deepseek-flash
+    reasoningEffort: max
+    baseURL: ""
+    apiKeyEnv: DEEPSEEK_API_KEY
+
+onebot:
+  # This object becomes the inserted `onebot` plugin row in the profile overlay.
+  # The workspace mount is fixed at /workspace, so keep workspace: /workspace.
+  config:
+    enabled: true
+    scaffold: true
+    workspace: /workspace
+    handlersDir: bot/handlers
+    dataFile: bot/data/state.json
+    # REQUIRED: replace with your allowed chat keys (private:<id> or group:<id>).
+    # Use ["*"] only if you intentionally want to accept every chat.
+    allowedChats:
+      - private:REPLACE_ME
+    admins:
+      - "REPLACE_ME"
+    sessionMode: chat
+    groupRequireAt: false
+    quoteReply: false
+    mentionInGroup: true
+    maxMessageChars: 1500
+    historyLimit: 12
+    timeZone: Asia/Shanghai
+    onebot:
+      # reverse: the OneBot implementation connects to this chart's Service.
+      # forward: DSH connects to onebot.url. The access token is still required.
+      mode: reverse
+      host: 0.0.0.0
+      port: 8765
+      path: /
+      url: ws://127.0.0.1:3001
+      accessTokenEnv: ONEBOT_ACCESS_TOKEN
+      allowedOrigins: []
+      actionTimeoutMs: 15000
+      heartbeatMs: 30000
+    llm:
+      enabled: true
+      allowedChats: []
+      # Empty means any sender in an allowed chat may trigger the fallback.
+      # Non-admin state-changing tools still require an admin to approve them.
+      allowedUsers: []
+      provider: ""
+      model: ""
+      reasoningEffort: ""
+      agentPreset: ""
+      timeoutMs: 300000
+      maxConcurrency: 1
+      cancelOnTimeout: true
+      permissionPreset: workspace-write
+      approvalPolicy: never
+      fallbackErrorMessage: "抱歉，处理这条消息时出错了，请稍后再试。"
+      emptyReplyMessage: "我暂时没有可回复的内容。"
+
+  # Only created when onebot.config.onebot.mode is reverse. Use NodePort or
+  # LoadBalancer only if an external OneBot implementation must reach the Pod.
+  service:
+    type: ClusterIP
+    nodePort: null
+
+persistence:
+  dshHome:
+    existingClaim: ""
+    storageClass: ""
+    size: 10Gi
+  workspace:
+    existingClaim: ""
+    storageClass: ""
+    size: 5Gi
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+extraPodLabels: {}

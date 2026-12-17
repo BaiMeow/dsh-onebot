@@ -1,0 +1,34 @@
+{{- $fullName := include "dsh-onebot.fullname" . -}}
+{{- $ns := .Release.Namespace -}}
+DSH OneBot bot is being deployed as {{ $fullName }}.
+
+1. Check that the Secret exists (it is not created by this chart):
+     kubectl -n {{ $ns }} get secret {{ .Values.secret.existingSecret }}
+   It must contain DEEPSEEK_API_KEY and ONEBOT_ACCESS_TOKEN (or the names
+   referenced by dsh.model.apiKeyEnv and onebot.config.onebot.accessTokenEnv).
+
+2. Watch the rollout:
+     kubectl -n {{ $ns }} rollout status deployment/{{ $fullName }}
+
+3. Open the DSH Web UI through the API server (Host localhost is accepted):
+     kubectl -n {{ $ns }} port-forward svc/{{ $fullName }}-web {{ .Values.dsh.web.service.port }}:{{ .Values.dsh.web.service.port }}
+   In another terminal, find the current tokenized URL:
+     kubectl -n {{ $ns }} logs deployment/{{ $fullName }} -c dsh | grep 'dsh web:'
+   Open that URL after replacing its loopback host with http://localhost:{{ .Values.dsh.web.service.port }}.
+   The launch URL contains a credential; do not share logs containing it.
+
+{{- if eq .Values.onebot.config.onebot.mode "reverse" }}
+4. Point the OneBot implementation at the reverse WebSocket Service:
+     ws://{{ $fullName }}-onebot.{{ $ns }}.svc.cluster.local:{{ .Values.onebot.config.onebot.port }}/
+   Supply the same token as ONEBOT_ACCESS_TOKEN, either as the client's access
+   token or as ?access_token=<token>. For an OneBot client outside this cluster,
+   expose that Service separately (the default is ClusterIP).
+   Health check (token required):
+     http://{{ $fullName }}-onebot.{{ $ns }}.svc.cluster.local:{{ .Values.onebot.config.onebot.port }}/_onebot/health
+{{- else }}
+4. This release uses forward mode. Confirm onebot.config.onebot.url is reachable
+   from the Pod and that the OneBot server expects the configured token.
+{{- end }}
+
+Configuration is managed through this chart's ConfigMap overlay. Edits made in
+the Web Settings page are overridden by the overlay after a restart/reload.

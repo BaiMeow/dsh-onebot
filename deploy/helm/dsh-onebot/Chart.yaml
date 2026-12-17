@@ -1,0 +1,14 @@
+apiVersion: v2
+name: dsh-onebot
+description: Single-replica OneBot v11 bot on DeepSeek Harness with persistent sessions and workspace
+type: application
+version: 0.1.0
+appVersion: "0.3.0-rc.2"
+home: https://github.com/BaiMeow/dsh-onebot
+sources:
+  - https://github.com/BaiMeow/dsh-onebot
+keywords:
+  - onebot
+  - qq
+  - deepseek-harness
+  - bot
