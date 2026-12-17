@@ -17,7 +17,9 @@ spec:
     requests:
       storage: {{ .Values.persistence.dshHome.size | quote }}
 {{- end }}
+{{- if and (not .Values.persistence.dshHome.existingClaim) (not .Values.persistence.workspace.existingClaim) }}
 ---
+{{- end }}
 {{- if not .Values.persistence.workspace.existingClaim }}
 apiVersion: v1
 kind: PersistentVolumeClaim

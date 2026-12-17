@@ -1,4 +1,8 @@
 # Non-secret values used only by CI for `helm lint` and template checks.
+secret:
+  data:
+    DEEPSEEK_API_KEY: ci-dummy-deepseek-api-key
+    ONEBOT_ACCESS_TOKEN: ci-dummy-onebot-access-token
 dsh:
   model:
     baseURL: ""

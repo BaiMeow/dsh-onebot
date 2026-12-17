@@ -53,6 +53,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ include "dsh-onebot.fullname" . }}-overlay
 {{- end -}}
 
+{{- define "dsh-onebot.secretName" -}}
+{{ include "dsh-onebot.fullname" . }}-secrets
+{{- end -}}
+
 {{- define "dsh-onebot.overlay" -}}
 - insert:
     - id: onebot

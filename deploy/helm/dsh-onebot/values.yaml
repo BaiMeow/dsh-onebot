@@ -9,12 +9,15 @@ imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 
-# Existing Secret. It must provide:
-#   DEEPSEEK_API_KEY     - key for the model provider
-#   ONEBOT_ACCESS_TOKEN  - token expected/provided by the OneBot connection
+# Secret created and managed by this chart. Pass real values via --set or an
+# untracked local values file; do not commit real secrets. It must provide:
+#   DEEPSEEK_API_KEY     - key for the model provider (or dsh.model.apiKeyEnv)
+#   ONEBOT_ACCESS_TOKEN  - token expected/provided by OneBot (or accessTokenEnv)
 # Put the same OneBot token in the OneBot implementation's reverse WS config.
 secret:
-  existingSecret: dsh-onebot-secrets
+  data:
+    DEEPSEEK_API_KEY: ""
+    ONEBOT_ACCESS_TOKEN: ""
 
 dsh:
   timeZone: Asia/Shanghai
@@ -27,9 +30,10 @@ dsh:
     port: 3080
     publicUrl: ""
     trustedHosts: []
-    # Extra flags are appended after the entrypoint's Web flags. Do not
-    # override --host/--port/--no-open or enable TLS on the loopback listener:
-    # the relay and exec probes assume plain HTTP on 127.0.0.1.
+    # Extra flags are passed before the entrypoint's fixed Web flags
+    # (--host/--port/--no-open). Do not pass conflicting --host/--port/--no-open
+    # or enable TLS on the loopback listener: the relay and exec probes assume
+    # plain HTTP on 127.0.0.1.
     extraArgs: []
     service:
       enabled: true
@@ -61,7 +65,9 @@ onebot:
       - private:REPLACE_ME
     admins:
       - "REPLACE_ME"
-    sessionMode: chat
+    # bot: one independent persistent Agent across all chats & schedules (recommended).
+    # chat: one separate DSH session per chat.
+    sessionMode: bot
     groupRequireAt: false
     quoteReply: false
     mentionInGroup: true

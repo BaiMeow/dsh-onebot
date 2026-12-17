@@ -1,26 +1,31 @@
 {{- $fullName := include "dsh-onebot.fullname" . -}}
+{{- $secretName := include "dsh-onebot.secretName" . -}}
 {{- $ns := .Release.Namespace -}}
+{{- $wsPath := .Values.onebot.config.onebot.path | default "/" -}}
 DSH OneBot bot is being deployed as {{ $fullName }}.
 
-1. Check that the Secret exists (it is not created by this chart):
-     kubectl -n {{ $ns }} get secret {{ .Values.secret.existingSecret }}
-   It must contain DEEPSEEK_API_KEY and ONEBOT_ACCESS_TOKEN (or the names
-   referenced by dsh.model.apiKeyEnv and onebot.config.onebot.accessTokenEnv).
+1. Secret {{ $secretName }} is managed by this chart. Updating secret.data and
+   running `helm upgrade` will automatically roll the Deployment.
 
 2. Watch the rollout:
      kubectl -n {{ $ns }} rollout status deployment/{{ $fullName }}
 
+{{- if .Values.dsh.web.service.enabled }}
 3. Open the DSH Web UI through the API server (Host localhost is accepted):
      kubectl -n {{ $ns }} port-forward svc/{{ $fullName }}-web {{ .Values.dsh.web.service.port }}:{{ .Values.dsh.web.service.port }}
    In another terminal, find the current tokenized URL:
      kubectl -n {{ $ns }} logs deployment/{{ $fullName }} -c dsh | grep 'dsh web:'
    Open that URL after replacing its loopback host with http://localhost:{{ .Values.dsh.web.service.port }}.
    The launch URL contains a credential; do not share logs containing it.
+{{- else }}
+3. The Web Service is disabled (dsh.web.service.enabled=false). To access the
+   Web UI, port-forward directly to the Pod on port {{ .Values.dsh.web.port }}.
+{{- end }}
 
 {{- if eq .Values.onebot.config.onebot.mode "reverse" }}
 4. Point the OneBot implementation at the reverse WebSocket Service:
-     ws://{{ $fullName }}-onebot.{{ $ns }}.svc.cluster.local:{{ .Values.onebot.config.onebot.port }}/
-   Supply the same token as ONEBOT_ACCESS_TOKEN, either as the client's access
+     ws://{{ $fullName }}-onebot.{{ $ns }}.svc.cluster.local:{{ .Values.onebot.config.onebot.port }}{{ $wsPath }}
+   Supply the same token as {{ .Values.onebot.config.onebot.accessTokenEnv | default "ONEBOT_ACCESS_TOKEN" }}, either as the client's access
    token or as ?access_token=<token>. For an OneBot client outside this cluster,
    expose that Service separately (the default is ClusterIP).
    Health check (token required):

@@ -1,4 +1,7 @@
 {{- if eq .Values.onebot.config.onebot.mode "reverse" }}
+{{- if and .Values.onebot.service.nodePort (ne .Values.onebot.service.type "NodePort") (ne .Values.onebot.service.type "LoadBalancer") }}
+{{- fail "onebot.service.nodePort can only be set when onebot.service.type is NodePort or LoadBalancer" }}
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:

@@ -31,7 +31,7 @@ jobs:
       - name: Install plugin dependencies
         run: npm ci --prefix dsh-onebot --ignore-scripts --no-audit --no-fund
       - name: Run plugin tests
-        run: node --test tests/unit.test.mjs tests/approval.test.mjs tests/runtime-reload.test.mjs tests/forward-mode.test.mjs
+        run: node --test tests/unit.test.mjs tests/approval.test.mjs tests/runtime-reload.test.mjs tests/forward-mode.test.mjs tests/tools-scheduler.test.mjs
       - uses: azure/setup-helm@v4
       - name: Lint Helm chart
         run: helm lint --strict deploy/helm/dsh-onebot -f .github/helm-ci-values.yaml

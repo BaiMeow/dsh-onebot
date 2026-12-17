@@ -57,28 +57,18 @@ docker build \
 
 ## Kubernetes 部署
 
-### 1. 创建 Secret
+### 1. 准备 values（含 Secret）
 
-chart 不会创建 Secret。必须提供：
+Secret 由 chart 自动创建并管理，不需要提前手动 `kubectl create secret`。必须通过 `secret.data` 提供：
 
 - `DEEPSEEK_API_KEY`：模型 provider 的 API key；
-- `ONEBOT_ACCESS_TOKEN`：OneBot 连接的 access token，同时填进 OneBot 实现的 token 配置。
+- `ONEBOT_ACCESS_TOKEN`：OneBot 连接的 access token（可用 `openssl rand -hex 32` 生成），同时填进 OneBot 实现的 token 配置。
 
-```sh
-kubectl create namespace dsh-bot
+如果 `dsh.model.apiKeyEnv` 或 `onebot.config.onebot.accessTokenEnv` 改成了别的变量名，`secret.data` 中也要有对应 key。**不要把含真实密钥的 values 文件提交到仓库**，可以通过已加入 `.gitignore` 的 `deploy/values.local.yaml` 或 `helm upgrade --set` 传入。
 
-TOKEN="$(openssl rand -hex 32)"   # 也可以用其他密码学随机源
-kubectl -n dsh-bot create secret generic dsh-onebot-secrets \
-  --from-literal=DEEPSEEK_API_KEY='replace-with-model-api-key' \
-  --from-literal=ONEBOT_ACCESS_TOKEN="$TOKEN"
-```
+chart 默认 values **不包含个人 QQ 号、密钥或私有网关地址**：
 
-如果 `dsh.model.apiKeyEnv` 或 `onebot.config.onebot.accessTokenEnv` 改成了别的变量名，Secret 中也要有对应 key。不要把 Secret 写进 values 文件或镜像。
-
-### 2. 准备 values
-
-chart 默认 values **不包含个人 QQ 号，也不包含私有网关地址**：
-
+- `secret.data` 中的必填密钥为空时，chart 会在渲染阶段直接报错；
 - `onebot.config.allowedChats` 和 `admins` 是 `REPLACE_ME` 占位符；保留占位符时 chart 会拒绝渲染，避免误把机器人开放给所有聊天；
 - `dsh.model.baseURL` 留空时使用官方 DeepSeek 端点；使用自定义 Anthropic-compatible 网关时再填写；
 - 本地真实配置放在不提交的 `deploy/values.local.yaml`（已加入 `.gitignore`）。
@@ -91,7 +81,9 @@ image:
   tag: "0.3.0-rc.2"
 
 secret:
-  existingSecret: dsh-onebot-secrets
+  data:
+    DEEPSEEK_API_KEY: "replace-with-model-api-key"
+    ONEBOT_ACCESS_TOKEN: "replace-with-random-token"
 
 dsh:
   model:
@@ -131,7 +123,7 @@ persistence:
 - 如果模型仍走当前网关，保留 `baseURL`；若改用官方 DeepSeek API，把它设为 `https://api.deepseek.com` 或删除（由 provider 默认值决定）。模型 ID 不是 `deepseek-flash` 时同时改 `dsh.model.name`。部署前请确认该 API key 对所选端点和模型有效。
 - `onebot.config.onebot.mode: forward` 时，把 `url` 设为 Pod 能访问的 OneBot 正向 WS 地址；此时不会创建 OneBot Service。forward 模式同样需要 access token（放在 Secret 中）。
 
-### 3. 安装
+### 2. 安装
 
 ```sh
 helm upgrade --install atri deploy/helm/dsh-onebot \
@@ -149,7 +141,7 @@ kubectl -n dsh-bot logs deployment/atri-dsh-onebot -c dsh -f
 - 插件会按 `scaffold: true` 在空的 `/workspace` 创建 `AGENTS.md`、`bot/BOT.md` 和示例处理器；
 - 如果使用已有的 workspace PVC，可以保留自己的处理器；建议只迁移 `AGENTS.md` 和 `bot/`（包括 `bot/data/state.json`），不需要把 `dsh-onebot/` 宿主源码放进工作区，宿主插件已经烘进镜像。
 
-### 4. 访问 Web UI
+### 3. 访问 Web UI
 
 Web 默认只通过 ClusterIP Service 暴露，没有 Ingress。使用 API server 转发即可，不需要也不建议直接暴露公网：
 
@@ -171,7 +163,7 @@ kubectl -n dsh-bot logs deployment/atri-dsh-onebot -c dsh | grep 'dsh web:'
 - 在 values 中设置 `dsh.web.publicUrl`（例如 `https://bot.example.com/`）和 `dsh.web.trustedHosts`（例如 `["bot.example.com"]`）；
 - 必要时限制来源 IP 或加一层有认证的反向代理。Web API 能触发代码执行，DSH 自带的启动 token/Cookie 只是最低认证层。
 
-### 5. 连接 OneBot
+### 4. 连接 OneBot
 
 默认 reverse 模式下，OneBot 实现应连接：
 
@@ -202,7 +194,7 @@ GET http://atri-dsh-onebot-onebot.dsh-bot.svc.cluster.local:8765/_onebot/health
 - chart 创建的 PVC 带 `helm.sh/resource-policy: keep`，`helm uninstall` 不会删除它们；
 - DSH 版本升级可能涉及会话日志或 profile 迁移。先在副本/备份上验证，不要用旧镜像读取已升级的 `$DSH_HOME`；
 - 升级插件时构建新镜像即可：入口每次启动都会重建 profile `node_modules` 中的插件符号链接，代码来自新镜像。插件配置仍在 values/overlay 中；
-- 修改 Secret 后需要滚动重启 Pod，Kubernetes 不会自动把新 Secret 注入运行中容器。
+- 修改 `secret.data` 并执行 `helm upgrade` 会自动更新 Secret 和 `checksum/secret` 注解，触发 Pod 滚动重建。
 
 ## 安全边界
 
@@ -245,7 +237,7 @@ GET http://atri-dsh-onebot-onebot.dsh-bot.svc.cluster.local:8765/_onebot/health
 
 | 字段 | 作用 |
 | --- | --- |
-| `secret.existingSecret` | 模型 key 与 OneBot token 的 Secret 名称 |
+| `secret.data` | 写入 chart 自动创建的 Secret 的环境变量键值对（默认需含 `DEEPSEEK_API_KEY` 和 `ONEBOT_ACCESS_TOKEN`） |
 | `dsh.web.port` / `dsh.web.service.port` | 容器内 Web 端口与 Service 端口；DSH 自己始终监听 `127.0.0.1` |
 | `dsh.model.*` | 默认模型 provider、模型 ID、推理强度和 API base URL |
 | `dsh.web.trustedHosts` / `dsh.web.publicUrl` | 通过外部 hostname/Ingress 访问 Web 时需要 |

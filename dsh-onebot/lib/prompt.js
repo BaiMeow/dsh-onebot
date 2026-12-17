@@ -69,6 +69,17 @@ export class RecentHistory {
     return (this.byChat.get(chatKey) ?? []).map((entry) => ({ ...entry }))
   }
 
+  /**
+   * Summary of all chats currently present in the recent-history cache.
+   */
+  listChats() {
+    return [...this.byChat.entries()].map(([chatKey, list]) => ({
+      chatKey,
+      messageCount: list.length,
+      lastTime: list.length > 0 ? list[list.length - 1].time : undefined,
+    }))
+  }
+
   addUser(parsed) {
     if (this.limit <= 0) return undefined
     return this.add(parsed.chatKey, {
@@ -160,16 +171,45 @@ export function buildFallbackPrompt(input) {
   if (loadErrorList.length > 8) errors.push(`…另有 ${loadErrorList.length - 8} 个加载错误`)
   const errorBlock = errors.length > 0 ? `\n\n[错误]\n${errors.join('\n')}` : ''
 
+  const groupAtLine = parsed.chat.type === 'group'
+    ? `\n是否 @ 机器人：${parsed.atMe ? '是' : '否'}`
+    : ''
+
   return `[OneBot 消息]
 时间：${timestamp(Date.now(), timeZone)}（${timeZone}）
 聊天：${chatKind}
+聊天键：${parsed.chatKey}${groupAtLine}
 发送者：${parsed.sender.displayName} (QQ ${parsed.userId})
 发送者权限：${senderIsAdmin ? '管理员' : '普通用户'}
 触发原因：${reasonText(reason)}
+回复方式：你的普通文本输出不会自动发送到 QQ。需要回复时请调用 onebot_send_message（默认发往 ${parsed.chatKey}）；如果不需要回复，直接结束本轮即可。
 
 [最近消息]
 ${formatHistory(history, timeZone)}
 
 [当前消息]
 ${fence(content === '' ? '（空消息）' : content)}${errorBlock}`
+}
+
+/**
+ * Build the autonomous prompt delivered to the Agent when a scheduled task fires.
+ * @param {any} task schedule task snapshot.
+ * @param {string} timeZone IANA time zone.
+ * @returns {string}
+ */
+export function buildSchedulePrompt(task, timeZone) {
+  const lines = [
+    '[定时任务触发]',
+    `时间：${timestamp(Date.now(), timeZone)}（${timeZone}）`,
+    `任务：${task.name} (#${task.id})`,
+    `类型：${task.kind === 'cron' ? `周期任务 (${task.cron})` : '一次性定时任务'}`,
+  ]
+  if (task.chatKey) lines.push(`关联聊天键：${task.chatKey}`)
+  lines.push(
+    '说明：这是由定时任务自主唤醒的回合。你的普通文本输出不会自动发送到 QQ；如需通知 QQ，请调用 onebot_send_message。',
+    '',
+    '[任务内容]',
+    task.prompt,
+  )
+  return lines.join('\n')
 }

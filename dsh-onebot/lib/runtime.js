@@ -12,9 +12,11 @@ import { ApprovalQueue } from './approval.js'
 import { chatAllowed, userAllowed } from './config.js'
 import { HandlerEngine, serializeError } from './handlers.js'
 import { SessionBrain } from './llm.js'
-import { oneBotId, parseIncomingEvent, plainChatText, segmentToDisplay, splitText } from './onebot.js'
-import { RecentHistory, buildFallbackPrompt } from './prompt.js'
+import { oneBotId, parseIncomingEvent, segmentToDisplay, splitText } from './onebot.js'
+import { RecentHistory, buildFallbackPrompt, buildSchedulePrompt } from './prompt.js'
+import { ScheduleManager } from './scheduler.js'
 import { JsonState } from './state.js'
+import { createOneBotTools } from './tools.js'
 import { OneBotTransport } from './transport.js'
 import { prepareWorkspace } from './workspace.js'
 
@@ -72,7 +74,31 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
   const history = new RecentHistory(config.historyLimit)
   const engine = new HandlerEngine({ handlersDir: config.handlersDir, logger })
   const stateStore = new JsonState(config.dataFile, logger)
-  const brain = new SessionBrain({ ctx, config, logger })
+  const schedulesFile = path.join(path.dirname(config.dataFile), 'schedules.json')
+  const scheduler = new ScheduleManager({
+    file: schedulesFile,
+    timeZone: config.timeZone,
+    logger,
+    onTrigger: (task) => runScheduledTask(task),
+  })
+  let globalToolsActive = false
+  const globalToolDisposers = []
+  let lastSelfId = ''
+  const onebotTools = createOneBotTools({
+    getConfig: () => config,
+    getTransport: () => transport,
+    getHistory: () => history,
+    getScheduler: () => scheduler,
+    getRequestContext: (agent) => brain.getRequestContext(agent),
+    sendRaw: (chat, content, connection, options) => sendRaw(chat, content, connection, options),
+  })
+  const brain = new SessionBrain({
+    ctx,
+    config,
+    logger,
+    extraTools: onebotTools,
+    hasGlobalTools: () => globalToolsActive,
+  })
   const dedupe = new RecentMessageSet(DEDUPE_TTL_MS, DEDUPE_MAX)
   const queues = new Map()
   let lastError
@@ -117,6 +143,7 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
           sessionMode: config.sessionMode,
           concurrency: config.llm.maxConcurrency,
         },
+        schedules: scheduler.summary(),
         settings,
         lastError: lastError === undefined
           ? undefined
@@ -369,31 +396,87 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
       }),
     }
 
-    let replyText
+    const requestContext = {
+      chat: parsed.chat,
+      chatKey: parsed.chatKey,
+      connection,
+      parsed,
+      replied: false,
+    }
+
     try {
-      const result = await brain.ask({
+      await brain.ask({
         sessionId,
         prompt,
         title: chatTitleFor(parsed),
         approvalContext,
+        requestContext,
       })
-      replyText = plainChatText(result.text)
+      debug(`[onebot] LLM turn completed for ${parsed.chatKey} (replied=${requestContext.replied})`)
     } catch (error) {
       noteError('llm-fallback', error)
       logger.error(`[onebot] LLM fallback failed for ${parsed.chatKey}: ${error?.stack ?? error}`)
-      try {
-        await sendRaw(parsed.chat, config.llm.fallbackErrorMessage, connection, replyOptions(parsed))
-      } catch (sendError) {
-        logger.error(`[onebot] could not send the fallback error message: ${sendError?.stack ?? sendError}`)
+      const shouldNotifyError = !requestContext.replied && (parsed.chat.type === 'private' || parsed.atMe)
+      if (shouldNotifyError) {
+        try {
+          await sendRaw(parsed.chat, config.llm.fallbackErrorMessage, connection, replyOptions(parsed))
+        } catch (sendError) {
+          logger.error(`[onebot] could not send the fallback error message: ${sendError?.stack ?? sendError}`)
+        }
       }
       return
     }
+  }
 
-    if (replyText === '') replyText = config.llm.emptyReplyMessage
-    try {
-      await sendRaw(parsed.chat, replyText, connection, replyOptions(parsed))
-    } catch (error) {
-      logger.error(`[onebot] could not send the LLM reply to ${parsed.chatKey}: ${error?.stack ?? error}`)
+  async function runScheduledTask(task) {
+    if (disposed || !config.llm.enabled) return
+    const sessionId = task.sessionId || brain.sessionIdFor(task.chatKey ?? 'schedule', lastSelfId)
+    const prompt = buildSchedulePrompt(task, config.timeZone)
+    logger.info(`[onebot] running scheduled task "${task.name}" (#${task.id}) in session ${sessionId}`)
+    await brain.ask({
+      sessionId,
+      prompt,
+      title: task.chatKey ? `定时任务 ${task.name}` : `OneBot 定时任务`,
+    })
+  }
+
+  function registerGlobalTools() {
+    const attach = (toolsService) => {
+      if (disposed || globalToolsActive) return
+      if (toolsService === undefined || typeof toolsService.register !== 'function') return
+      const added = []
+      try {
+        for (const definition of onebotTools) {
+          added.push(toolsService.register(definition))
+        }
+        globalToolsActive = true
+        globalToolDisposers.push(() => {
+          globalToolsActive = false
+          for (const dispose of added) {
+            try { dispose?.() } catch {}
+          }
+        })
+      } catch (error) {
+        for (const dispose of added) {
+          try { dispose?.() } catch {}
+        }
+        logger.warn(`[onebot] could not register global OneBot tools on ctx.tools: ${error?.message ?? error}`)
+      }
+    }
+    const existing = ctx.get?.('tools')
+    if (existing !== undefined) {
+      attach(existing)
+      return
+    }
+    if (typeof ctx.inject === 'function') {
+      try {
+        const disposeInject = ctx.inject(['tools'], (child) => {
+          attach(child?.tools ?? child?.get?.('tools'))
+        })
+        if (typeof disposeInject === 'function') globalToolDisposers.push(disposeInject)
+      } catch (error) {
+        logger.warn(`[onebot] could not inject ctx.tools for global OneBot tools: ${error?.message ?? error}`)
+      }
     }
   }
 
@@ -421,6 +504,7 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
     if (event.post_type !== 'message') return
     const parsed = parseIncomingEvent(event)
     if (parsed === undefined) return
+    if (parsed.selfId) lastSelfId = parsed.selfId
     if (dedupe.duplicate(parsed.selfId, parsed.chatKey, parsed.messageId)) return
     if (await approvals.handleCommand({
       text: parsed.text,
@@ -503,6 +587,14 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
       logger.warn(`[onebot] initial handler scan failed: ${error?.message ?? error}`)
     }
     if (disposed) return
+    registerGlobalTools()
+    try {
+      await scheduler.start()
+    } catch (error) {
+      noteError('scheduler-start', error)
+      logger.warn(`[onebot] failed to start schedule manager: ${error?.message ?? error}`)
+    }
+    if (disposed) return
     try {
       await transport.start()
     } catch (error) {
@@ -514,6 +606,11 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
   async function stop() {
     if (disposed) return
     disposed = true
+    scheduler.stop()
+    for (const dispose of globalToolDisposers.splice(0)) {
+      try { dispose?.() } catch {}
+    }
+    globalToolsActive = false
     approvals.dispose()
     brain.dispose()
     queues.clear()
@@ -536,12 +633,14 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
     config = nextConfig
     brain.setConfig(nextConfig)
     history.setLimit(nextConfig.historyLimit)
+    scheduler.setTimeZone(nextConfig.timeZone)
   }
 
   return {
     get config() { return config },
     get lastError() { return lastError },
     get disposed() { return disposed },
+    scheduler,
     start,
     stop,
     updateConfig,

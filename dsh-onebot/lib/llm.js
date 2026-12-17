@@ -11,6 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { textOfContent } from './onebot.js'
+import { SAFE_ONEBOT_TOOLS } from './tools.js'
 
 const SANDBOX_RANK = { 'read-only': 0, 'workspace-write': 1, 'danger-full-access': 2 }
 export const ADMIN_APPROVAL_TOOL = 'onebot_admin_approval'
@@ -21,6 +22,7 @@ export const ADMIN_APPROVAL_TOOL = 'onebot_admin_approval'
 // tools are deliberately denied by default.
 const SAFE_TOOL_NAMES = new Set([
   ADMIN_APPROVAL_TOOL,
+  ...SAFE_ONEBOT_TOOLS,
   'ask_user_question',
   'cordis_inspect',
   'get_goal',
@@ -89,10 +91,12 @@ export class SessionBrain {
    * @param {any} options.config normalized config.
    * @param {any} options.logger Cordis logger.
    */
-  constructor({ ctx, config, logger }) {
+  constructor({ ctx, config, logger, extraTools = [], hasGlobalTools = () => false }) {
     this.ctx = ctx
     this.config = config
     this.logger = logger
+    this.extraTools = extraTools
+    this.hasGlobalTools = hasGlobalTools
     this.waiters = new Map()
     this.ensuring = new Map()
     this.gate = new Semaphore(config.llm.maxConcurrency)
@@ -143,19 +147,33 @@ export class SessionBrain {
   }
 
   /**
-   * Send one fallback prompt to the chat's DSH session and resolve with its final text.
-   * @param {{ sessionId: string, prompt: string, title?: string, approvalContext?: any }} request request to run.
+   * Read the active QQ message context for an Agent (if this turn was triggered by a QQ message).
+   * @param {any} agent live DSH agent.
+   */
+  getRequestContext(agent) {
+    if (agent !== undefined && agent !== null) return this.requestContexts.get(agent)
+    if (this.requestContexts.size === 1) return this.requestContexts.values().next().value
+    return undefined
+  }
+
+  /**
+   * Send one turn to a DSH session and resolve when the turn completes.
+   * @param {{ sessionId: string, prompt: string, title?: string, approvalContext?: any, requestContext?: any }} request request to run.
    * @returns {Promise<{ text: string, sessionId: string }>}
    */
-  async ask({ sessionId, prompt, title, approvalContext }) {
+  async ask({ sessionId, prompt, title, approvalContext, requestContext }) {
     await this.gate.acquire()
     try {
       if (this.disposed) throw new Error('onebot plugin was disposed')
       const { agent, created } = await this.#ensureAgent(sessionId, title)
       if (created) this.logger.info(`[onebot] created DSH session "${sessionId}" in ${this.config.workspace}`)
       this.#ensureApprovalSupport(agent)
-      if (approvalContext !== undefined) {
-        this.requestContexts.set(agent, { ...approvalContext, approved: approvalContext.approved === true })
+      if (requestContext !== undefined || approvalContext !== undefined) {
+        const merged = requestContext ?? {}
+        if (approvalContext !== undefined) {
+          Object.assign(merged, approvalContext, { approved: approvalContext.approved === true })
+        }
+        this.requestContexts.set(agent, merged)
       } else {
         this.requestContexts.delete(agent)
       }
@@ -310,7 +328,7 @@ export class SessionBrain {
       return
     }
     const brain = this
-    let removeTool
+    const removeTools = []
     let removeGuard
     try {
       const definition = defineTool({
@@ -377,7 +395,12 @@ export class SessionBrain {
           }
         },
       })
-      removeTool = tools.register(definition)
+      removeTools.push(tools.register(definition))
+      if (!this.hasGlobalTools() && Array.isArray(this.extraTools) && this.extraTools.length > 0) {
+        for (const extra of this.extraTools) {
+          removeTools.push(tools.register(extra))
+        }
+      }
       removeGuard = tools.guard((exec) => {
         if (exec?.agent !== undefined && exec.agent !== agent) return undefined
         const context = brain.requestContexts.get(agent)
@@ -391,7 +414,9 @@ export class SessionBrain {
       })
     } catch (error) {
       try { removeGuard?.() } catch {}
-      try { removeTool?.() } catch {}
+      for (const remove of removeTools) {
+        try { remove?.() } catch {}
+      }
       this.#warnOnce('approvalTools', `[onebot] cannot register the admin approval tool: ${error?.message ?? error}`)
       return
     }
@@ -400,7 +425,9 @@ export class SessionBrain {
       if (cleaned) return
       cleaned = true
       try { removeGuard?.() } catch {}
-      try { removeTool?.() } catch {}
+      for (const remove of removeTools) {
+        try { remove?.() } catch {}
+      }
     }
     this.approvalTools.set(agent, cleanup)
     if (typeof agentCtx?.effect === 'function') {
