@@ -2,6 +2,10 @@
 .gitignore
 .gitattributes
 .github
+*.kubeconfig
+kubeconfig
+kubeconfig.*
+deploy/rbac
 .deploy-tmp
 **/node_modules
 dsh-onebot/node_modules

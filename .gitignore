@@ -8,6 +8,14 @@ credentials*.json
 *.pem
 *.key
 
+# kubeconfigs / cluster credentials
+*.kubeconfig
+kubeconfig
+kubeconfig.*
+
+# Local-only cluster access manifests
+deploy/rbac/
+
 # Bot runtime data
 bot/data/
 
