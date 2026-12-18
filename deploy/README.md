@@ -1,9 +1,9 @@
 # 容器化与集群部署（DSH + OneBot）
 
-本文说明如何把工作区的 `@local/dsh-onebot` 插件和它的 DSH 运行时放进 Kubernetes。
+本文说明如何把工作区的 `dsh-wishbot` 插件和它的 DSH 运行时放进 Kubernetes。
 产物包括：
 
-- `deploy/Dockerfile`：Node 24.22.3 + `@deepseek-ai/dsh@0.3.0-rc.2` + `@local/dsh-onebot` 的镜像；
+- `deploy/Dockerfile`：Node 24.22.3 + `@deepseek-ai/dsh@0.3.0-rc.2` + `dsh-wishbot` 的镜像；
 - `deploy/scripts/`：容器入口、DSH Web 入口、TCP relay 和 Kubernetes 探针；
 - `deploy/helm/dsh-onebot/`：单副本 Deployment、两个 PVC、Web/OneBot Service 和配置 overlay；
 - `deploy/onebot.overlay.patch.yml`：镜像默认的独立运行配置（环境变量驱动）；
@@ -29,14 +29,14 @@
 - `node:24.22.3-trixie`（DSH `engines.node` 要求 `^24.22.3 || >=26.13.1`）；
 - `@deepseek-ai/dsh@0.3.0-rc.2`；
 - `pnpm@10.15.1`（供 DSH 的插件管理使用，插件本身不依赖运行时安装）；
-- `/opt/dsh-onebot` 中安装好 `@local/dsh-onebot` 及其 `@deepseek-ai/dsh-tools`、`@deepseek-ai/schemastery`、`ws` 依赖；
+- `/opt/dsh-onebot` 中安装好 `dsh-wishbot` 及其 `@deepseek-ai/dsh-tools`、`@deepseek-ai/schemastery`、`ws` 依赖；
 - 非 root 的 `node` 用户（UID/GID 1000），`/workspace` 和 `$DSH_HOME` 可写，根文件系统可设为只读；
-- 入口把插件链接到 `$DSH_HOME/profiles/web/node_modules/@local/dsh-onebot`，这样 profile overlay 中的 `@local/dsh-onebot` 行可以解析。
+- 入口把插件链接到 `$DSH_HOME/profiles/web/node_modules/dsh-wishbot`，这样 profile overlay 中的 `dsh-wishbot` 行可以解析。
 
 GHCR 镜像：
 
 ```text
-ghcr.io/baimeow/dsh-onebot
+ghcr.io/baimeow/dsh-wishbot
 ```
 
 `.github/workflows/container.yml` 会在 `main`、`v*` tag 和手动触发时构建并推送：
@@ -78,7 +78,7 @@ chart 默认 values **不包含个人 QQ 号、密钥或私有网关地址**：
 
 ```yaml
 image:
-  repository: ghcr.io/baimeow/dsh-onebot
+  repository: ghcr.io/baimeow/dsh-wishbot
   # 留空默认使用 Chart.appVersion（例如 "0.2.0"）
   tag: ""
 
@@ -215,7 +215,7 @@ GET http://atri-dsh-onebot-onebot.dsh-bot.svc.cluster.local:8765/_onebot/health
 - 入口/包装脚本的 shell 语法检查；relay 的 TCP 转发烟测；probe 对 HTTP 401 的烟测；
 - `docker build -f deploy/Dockerfile -t dsh-onebot:0.3.0-rc.2 .` 成功；镜像内 `dsh --version` 为 `0.3.0-rc.2`，并包含 `/opt/dsh-onebot` 及其实例化依赖；
 - 容器以 `--read-only --tmpfs /tmp --cap-drop ALL`、两个独立数据卷启动：DSH Web 启动；未认证访问返回 401，编辑启动 URL 的 token 可拿到 200；`/_onebot/health`（带 token）返回 `settings.served: true`、4 个示例处理器，未带 token 返回 401；
-- 使用 mock OneBot 客户端跑通 group/private ping、echo、帮助和 counter 的完整代码处理器场景（7/7）；工作区由插件 scaffold 创建；profile node_modules 中插件符号链接正确；Web 启动模块列表中包含 `@local/dsh-onebot/client.js`；
+- 使用 mock OneBot 客户端跑通 group/private ping、echo、帮助和 counter 的完整代码处理器场景（7/7）；工作区由插件 scaffold 创建；profile node_modules 中插件符号链接正确；Web 启动模块列表中包含 `dsh-wishbot/client.js`；
 - 用 Helm 渲染出的真实 overlay 配置再次启动容器，OneBot health 和 mock `ping` 均通过。
 
 尚未完成：

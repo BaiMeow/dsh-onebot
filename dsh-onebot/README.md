@@ -31,8 +31,8 @@ dsh-onebot（DSH Host 插件）
 
 这是一个标准的 DSH bundle 包（`package.json` 中声明了 `dsh.bundle.patch`）。
 
-- 在 DSH 的 **Plugins** 页面里用 **Add plugin** 选择本目录；或
-- 让 DSH 会话使用 `plugin_manager` 的 `install_bundle`，`target` 填本目录的绝对路径。
+- 在 DSH 的 **Plugins** 页面里用 **Add plugin** 安装 npm 包 `dsh-wishbot`，或选择本地目录；或
+- 让 DSH 会话使用 `plugin_manager` 的 `install_bundle`，`target` 填 `dsh-wishbot` 或本目录的绝对路径。
 
 安装后不需要重启：Host 插件会立即激活，浏览器端会自动加载本包的 Settings 页面（如页面没刷新可手动刷新一次）；如果修改了宿主源码，可在 Plugins 页面重新启用该插件以触发重载。
 
@@ -214,7 +214,7 @@ export default {
 ## 故障排查
 
 - `GET /_onebot/health` 返回 `connections: []`：确认 OneBot 实现里的反向 WS 地址、端口、路径和 token 与配置一致，并确认 DSH Host 正在运行。
-- 在 **Settings** 左侧看不到 **OneBot 机器人**：先刷新 DSH 网页/桌面窗口，并确认 Plugins 中 `@local/dsh-onebot` 已启用；健康检查里的 `settings.served` 应为 `true`。
+- 在 **Settings** 左侧看不到 **OneBot 机器人**：先刷新 DSH 网页/桌面窗口，并确认 Plugins 中 `dsh-wishbot` 已启用；健康检查里的 `settings.served` 应为 `true`。
 - 反向 WS 升级返回 403：请求带了浏览器 `Origin`，但该来源不在 `onebot.allowedOrigins` 中；OneBot 客户端正常应不带 `Origin`。
 - 健康检查返回 401：插件配置了 access token，请求需要携带 `Authorization: Bearer <token>` 或 `?access_token=<token>`。
 - 健康检查的 `handlers.errors` 非空：对应 `.mjs` 有语法或导出错误；可以发一条会触发后备的消息让 DSH 会话修复，或手动运行 `node --check <文件>`。
@@ -252,4 +252,4 @@ dsh-onebot/
 
 ## English summary
 
-`@local/dsh-onebot` is a DSH host bundle that bridges OneBot v11 chats to a self-programming bot workspace. Its configuration is edited from **Settings → OneBot bot**; allowlist/behavior/LLM changes apply to the live runtime, while connection or workspace changes restart the OneBot runtime. Incoming messages are handled by `.mjs` handler modules under `bot/handlers/`; when no handler matches or a handler throws, the message falls back to a persistent DSH session in the same workspace, whose final text is sent back to QQ. All senders in an allowed chat may trigger the fallback (narrow with `llm.allowedUsers` if desired), but state-changing tool calls from non-admin senders are blocked by a per-agent tool guard until a configured admin approves them in QQ via `/approve <code>` or `/deny <code>`; the `onebot_admin_approval` tool sends the approval request to every admin in private chat. Admin senders act directly. The fallback prompt marks whether the triggering sender is an admin. The reverse WebSocket binds to loopback by default, rejects browser `Origin` requests unless `onebot.allowedOrigins` allows them, and requires an access token on non-loopback hosts.
+`dsh-wishbot` is a DSH host bundle that bridges OneBot v11 chats to a self-programming bot workspace. Its configuration is edited from **Settings → OneBot bot**; allowlist/behavior/LLM changes apply to the live runtime, while connection or workspace changes restart the OneBot runtime. Incoming messages are handled by `.mjs` handler modules under `bot/handlers/`; when no handler matches or a handler throws, the message falls back to a persistent DSH session in the same workspace, whose final text is sent back to QQ. All senders in an allowed chat may trigger the fallback (narrow with `llm.allowedUsers` if desired), but state-changing tool calls from non-admin senders are blocked by a per-agent tool guard until a configured admin approves them in QQ via `/approve <code>` or `/deny <code>`; the `onebot_admin_approval` tool sends the approval request to every admin in private chat. Admin senders act directly. The fallback prompt marks whether the triggering sender is an admin. The reverse WebSocket binds to loopback by default, rejects browser `Origin` requests unless `onebot.allowedOrigins` allows them, and requires an access token on non-loopback hosts.

@@ -48,7 +48,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Resolve image metadata
         run: |
-          echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dsh-onebot" >> "$GITHUB_ENV"
+          echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dsh-wishbot" >> "$GITHUB_ENV"
           APP_VERSION=$(node -p "require('./dsh-onebot/package.json').version")
           echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
       - name: Docker metadata

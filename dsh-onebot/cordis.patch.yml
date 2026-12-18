@@ -3,7 +3,7 @@
 # session that takes over when no handler matches or a handler throws.
 - insert:
     - id: onebot
-      name: '@local/dsh-onebot'
+      name: 'dsh-wishbot'
       config:
         enabled: true
         workspace: '~/dsh-onebot-workspace'

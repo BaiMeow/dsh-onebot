@@ -60,7 +60,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "dsh-onebot.overlay" -}}
 - insert:
     - id: onebot
-      name: '@local/dsh-onebot'
+      name: 'dsh-wishbot'
       config:
 {{ toYaml .Values.onebot.config | indent 8 }}
 - id: agent-default-model

@@ -4,9 +4,9 @@ description: Single-replica OneBot v11 bot on DeepSeek Harness with persistent s
 type: application
 version: 0.2.0
 appVersion: "0.2.0"
-home: https://github.com/BaiMeow/dsh-onebot
+home: https://github.com/BaiMeow/dsh-wishbot
 sources:
-  - https://github.com/BaiMeow/dsh-onebot
+  - https://github.com/BaiMeow/dsh-wishbot
 keywords:
   - onebot
   - qq

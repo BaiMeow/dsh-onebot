@@ -1,11 +1,24 @@
 {
-  "name": "@local/dsh-onebot",
+  "name": "dsh-wishbot",
   "version": "0.2.0",
-  "private": true,
   "description": "OneBot v11 bridge for DSH: workspace code handlers first, persistent DSH session as the self-programming fallback",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "onebot",
+    "onebot-v11",
+    "qq",
+    "bot"
+  ],
+  "homepage": "https://github.com/BaiMeow/dsh-wishbot#readme",
+  "bugs": {
+    "url": "https://github.com/BaiMeow/dsh-wishbot/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/BaiMeow/dsh-onebot.git"
+    "url": "git+https://github.com/BaiMeow/dsh-wishbot.git",
+    "directory": "dsh-onebot"
   },
   "type": "module",
   "exports": {

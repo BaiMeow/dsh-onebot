@@ -12,7 +12,7 @@
 
 - insert:
     - id: onebot
-      name: '@local/dsh-onebot'
+      name: 'dsh-wishbot'
       config:
         enabled: true
         scaffold: true

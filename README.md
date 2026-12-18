@@ -40,8 +40,9 @@
 
 容器内的 DSH Web 监听 `127.0.0.1`，由入口脚本把 Pod IP 端口转发到回环地址；默认不暴露 Ingress，Web UI 通过 `kubectl port-forward` 访问。OneBot 实现（NapCat/LLOneBot/Lagrange 等）需要单独运行或另外容器化；DSH 容器只负责 OneBot 客户端连接、处理器和 DSH 会话。
 
-- 代码仓库：<https://github.com/BaiMeow/dsh-onebot>
-- 镜像仓库：`ghcr.io/baimeow/dsh-onebot`（由 `.github/workflows/container.yml` 在 `main`、`v*` tag 或手动触发时构建推送）
+- 代码仓库：<https://github.com/BaiMeow/dsh-wishbot>
+- npm 插件包：`dsh-wishbot`
+- 镜像仓库：`ghcr.io/baimeow/dsh-wishbot`（由 `.github/workflows/container.yml` 在 `main`、`v*` tag 或手动触发时构建推送）
 - 真实的 QQ 号、私有网关地址等本地配置放在被 `.gitignore` 忽略的 `deploy/values.local.yaml`；仓库只提交占位符，API key/OneBot token 通过 Kubernetes Secret 注入，不进入 Git 或镜像。
 
 ## 测试

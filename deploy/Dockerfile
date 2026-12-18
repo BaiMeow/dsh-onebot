@@ -56,7 +56,7 @@ ARG IMAGE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="DSH OneBot bot" \
       org.opencontainers.image.description="DeepSeek Harness Web profile with the local OneBot v11 self-programming bot bundle" \
-      org.opencontainers.image.source="https://github.com/BaiMeow/dsh-onebot" \
+      org.opencontainers.image.source="https://github.com/BaiMeow/dsh-wishbot" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${IMAGE_REVISION}" \
       io.dsh.version="${DSH_VERSION}"

@@ -1,7 +1,7 @@
-# Image containing DSH and @local/dsh-onebot. The GitHub workflow publishes it
+# Image containing DSH and dsh-wishbot. The GitHub workflow publishes it
 # to GHCR; override this for another registry.
 image:
-  repository: ghcr.io/baimeow/dsh-onebot
+  repository: ghcr.io/baimeow/dsh-wishbot
   # Leave empty to use Chart.appVersion (e.g. "0.2.0").
   tag: ""
   pullPolicy: IfNotPresent

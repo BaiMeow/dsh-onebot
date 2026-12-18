@@ -9,7 +9,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: '@local/dsh-onebot',
+  id: 'dsh-wishbot',
   factory(require) {
     const React = require('react')
     const h = React.createElement

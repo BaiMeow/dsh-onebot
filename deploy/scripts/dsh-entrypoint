@@ -17,8 +17,8 @@ esac
 # resolution. The symlink is recreated on every start so image upgrades replace
 # the plugin code even though the DSH home is a persistent volume.
 PROFILE_DIR="${DSH_HOME}/profiles/web"
-PLUGIN_LINK="${PROFILE_DIR}/node_modules/@local/dsh-onebot"
-mkdir -p "${PROFILE_DIR}/node_modules/@local"
+PLUGIN_LINK="${PROFILE_DIR}/node_modules/dsh-wishbot"
+mkdir -p "${PROFILE_DIR}/node_modules"
 if [ -L "${PLUGIN_LINK}" ] || [ ! -e "${PLUGIN_LINK}" ]; then
   ln -sfn /opt/dsh-onebot "${PLUGIN_LINK}"
 elif [ -d "${PLUGIN_LINK}" ]; then
