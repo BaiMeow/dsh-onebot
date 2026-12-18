@@ -11,7 +11,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { textOfContent } from './onebot.js'
-import { SAFE_ONEBOT_TOOLS } from './tools.js'
+import {
+  ONEBOT_CALL_ACTION_TOOL,
+  ONEBOT_SCHEDULE_CREATE_TOOL,
+  ONEBOT_SCHEDULE_DELETE_TOOL,
+  ONEBOT_SCHEDULE_TOGGLE_TOOL,
+  SAFE_ONEBOT_TOOLS,
+  isReadOnlyOneBotAction,
+} from './tools.js'
 
 const SANDBOX_RANK = { 'read-only': 0, 'workspace-write': 1, 'danger-full-access': 2 }
 export const ADMIN_APPROVAL_TOOL = 'onebot_admin_approval'
@@ -333,7 +340,7 @@ export class SessionBrain {
     try {
       const definition = defineTool({
         name: ADMIN_APPROVAL_TOOL,
-        description: 'Ask the OneBot bot administrators (configured QQ admins) to approve a risky operation requested by a non-admin QQ user. Sends the summary to the admins through QQ and waits for /approve or /deny (or a bare 同意/拒绝 when only one request is pending). Call this before tools that change files, run shell commands, mutate settings, plugins, or schedules, or otherwise have side effects. An admin sender does not need approval. If approved is not true, do not perform the action.',
+        description: 'Submit an async approval request to the OneBot bot administrators (configured QQ admins) for a risky operation requested by a non-admin QQ user. If the user is already an admin or has an active temporary trust grant, returns approved=true immediately. Otherwise notifies the admins and returns status="pending" immediately without blocking: do NOT call restricted tools in this turn; end the turn cleanly (the plugin already notified the chat with the approval code), and once an admin approves, the runtime will automatically resume this session with approval pre-granted.',
         parameters: {
           summary: {
             type: 'string',
@@ -346,7 +353,8 @@ export class SessionBrain {
             type: 'object',
             properties: {
               approved: { type: 'boolean' },
-              status: { type: 'string', enum: ['approved', 'denied', 'timeout', 'unavailable'] },
+              status: { type: 'string', enum: ['approved', 'pending', 'denied', 'timeout', 'unavailable'] },
+              code: { type: 'string' },
               detail: { type: 'string' },
             },
             additionalProperties: false,
@@ -355,11 +363,16 @@ export class SessionBrain {
             type: 'text',
             text: result.approved
               ? `管理员已同意（approved=true, status=${result.status}）：${result.detail}`
-              : `未获管理员同意（approved=false, status=${result.status}）：${result.detail}`,
+              : result.status === 'pending'
+                ? `已提交异步审批（approved=false, status=pending${result.code ? `, code=#${result.code}` : ''}）：${result.detail} 请直接结束本回合，不要继续调用受限工具；管理员同意后会自动唤醒本会话继续执行。`
+                : `未获管理员同意（approved=false, status=${result.status}）：${result.detail}`,
           }],
         },
         isConcurrencySafe: () => false,
         async execute(args, exec) {
+          if (brain.config?.approval?.mode === 'off') {
+            return { approved: true, status: 'approved', detail: '当前已关闭非管理员审批限制。' }
+          }
           const context = brain.requestContexts.get(agent)
           if (context === undefined) {
             return { approved: false, status: 'unavailable', detail: '当前没有活动的 QQ 消息上下文，无法请求管理员确认。' }
@@ -368,7 +381,7 @@ export class SessionBrain {
             return { approved: true, status: 'approved', detail: '消息来自管理员，不需要额外确认。' }
           }
           if (context.approved === true) {
-            return { approved: true, status: 'approved', detail: '这次请求已经得到管理员同意。' }
+            return { approved: true, status: 'approved', detail: '这次请求已获得管理员授权，可以直接继续执行。' }
           }
           if (typeof context.requestApproval !== 'function') {
             return { approved: false, status: 'unavailable', detail: '当前上下文无法请求管理员确认。' }
@@ -385,14 +398,16 @@ export class SessionBrain {
           }
           const approved = result?.approved === true
           if (approved) context.approved = true
-          const status = ['approved', 'denied', 'timeout', 'unavailable'].includes(result?.status)
+          const status = ['approved', 'pending', 'denied', 'timeout', 'unavailable'].includes(result?.status)
             ? result.status
             : (approved ? 'approved' : 'unavailable')
-          return {
+          const out = {
             approved,
             status,
             detail: typeof result?.detail === 'string' ? result.detail : '',
           }
+          if (typeof result?.code === 'string' && result.code !== '') out.code = result.code
+          return out
         },
       })
       removeTools.push(tools.register(definition))
@@ -403,12 +418,26 @@ export class SessionBrain {
       }
       removeGuard = tools.guard((exec) => {
         if (exec?.agent !== undefined && exec.agent !== agent) return undefined
+        const mode = brain.config?.approval?.mode ?? 'standard'
+        if (mode === 'off') return undefined
         const context = brain.requestContexts.get(agent)
         if (context === undefined || context.isAdmin === true || context.approved === true) return undefined
         if (SAFE_TOOL_NAMES.has(exec?.name)) return undefined
+        if (mode === 'standard') {
+          if (exec?.name === ONEBOT_CALL_ACTION_TOOL && isReadOnlyOneBotAction(exec?.args?.action)) {
+            return undefined
+          }
+          if (
+            exec?.name === ONEBOT_SCHEDULE_CREATE_TOOL
+            || exec?.name === ONEBOT_SCHEDULE_DELETE_TOOL
+            || exec?.name === ONEBOT_SCHEDULE_TOGGLE_TOOL
+          ) {
+            return undefined
+          }
+        }
         const name = typeof exec?.name === 'string' ? exec.name : 'unknown'
         return {
-          reason: `这条消息来自非管理员；使用工具 "${name}" 需要管理员先同意。请先调用 ${ADMIN_APPROVAL_TOOL}，得到 approved=true 后再继续。`,
+          reason: `这条消息来自非管理员；使用工具 "${name}" 需要管理员先同意。请先调用 ${ADMIN_APPROVAL_TOOL} 提交异步审批；如果返回 pending，直接结束本回合等待管理员同意后自动继续。`,
           info: { name: 'OneBotApprovalRequired', code: 'ONEBOT_APPROVAL_REQUIRED' },
         }
       })

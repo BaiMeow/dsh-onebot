@@ -458,6 +458,9 @@ test('session brain registers an approval tool and gates state-changing tools fo
         assert.equal(registeredDefinition?.name, ADMIN_APPROVAL_TOOL)
         approvalCalls.push(['guard-write-before', guard({ name: 'write', agent })?.info?.code])
         approvalCalls.push(['guard-read', guard({ name: 'read', agent })])
+        approvalCalls.push(['guard-get-action', guard({ name: 'onebot_call_action', args: { action: 'get_group_list' }, agent })])
+        approvalCalls.push(['guard-mutating-action', guard({ name: 'onebot_call_action', args: { action: 'delete_msg' }, agent })?.info?.code])
+        approvalCalls.push(['guard-schedule', guard({ name: 'onebot_schedule_create', agent })])
         const result = await registeredDefinition.execute(
           { summary: '修改 bot/handlers/example.mjs' },
           { signal: new AbortController().signal },
@@ -500,6 +503,9 @@ test('session brain registers an approval tool and gates state-changing tools fo
     assert.equal(result.text, 'approved final')
     assert.equal(approvalCalls.find(([name]) => name === 'guard-write-before')[1], 'ONEBOT_APPROVAL_REQUIRED')
     assert.equal(approvalCalls.find(([name]) => name === 'guard-read')[1], undefined)
+    assert.equal(approvalCalls.find(([name]) => name === 'guard-get-action')[1], undefined)
+    assert.equal(approvalCalls.find(([name]) => name === 'guard-mutating-action')[1], 'ONEBOT_APPROVAL_REQUIRED')
+    assert.equal(approvalCalls.find(([name]) => name === 'guard-schedule')[1], undefined)
     assert.deepEqual(approvalCalls.find(([name]) => name === 'tool-result')[1], {
       approved: true,
       status: 'approved',

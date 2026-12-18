@@ -2,7 +2,8 @@
 # to GHCR; override this for another registry.
 image:
   repository: ghcr.io/baimeow/dsh-onebot
-  tag: "0.3.0-rc.2"
+  # Leave empty to use Chart.appVersion (e.g. "0.2.0").
+  tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -65,6 +66,10 @@ onebot:
       - private:REPLACE_ME
     admins:
       - "REPLACE_ME"
+    approval:
+      mode: standard
+      ttlMinutes: 30
+      grantMinutes: 15
     # bot: one independent persistent Agent across all chats & schedules (recommended).
     # chat: one separate DSH session per chat.
     sessionMode: bot

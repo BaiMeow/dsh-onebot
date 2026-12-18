@@ -39,8 +39,9 @@ GHCR 镜像：
 ghcr.io/baimeow/dsh-onebot
 ```
 
-`.github/workflows/container.yml` 会在 `main`、`v*` tag 和手动触发时构建并推送
-`0.3.0-rc.2`、`latest`、`main`、`sha-<commit>` 等标签；PR 只构建不推送。
+`.github/workflows/container.yml` 会在 `main`、`v*` tag 和手动触发时构建并推送：
+- 推送 `vX.Y.Z` tag 时生成 `X.Y.Z`、`X.Y`、`sha-<commit>` 标签（应用独立 SemVer，与底层 `@deepseek-ai/dsh` 版本解耦）；
+- 推送 `main` 时生成 `main`、`latest`、`sha-<commit>` 标签；PR 只构建不推送。
 工作流使用 `GITHUB_TOKEN`（`packages: write`）登录 GHCR，不依赖任何仓库 Secret。
 如果仓库或 GHCR 包是私有的，需要把包设为公开或为集群创建 imagePullSecret。
 
@@ -78,7 +79,8 @@ chart 默认 values **不包含个人 QQ 号、密钥或私有网关地址**：
 ```yaml
 image:
   repository: ghcr.io/baimeow/dsh-onebot
-  tag: "0.3.0-rc.2"
+  # 留空默认使用 Chart.appVersion（例如 "0.2.0"）
+  tag: ""
 
 secret:
   data:

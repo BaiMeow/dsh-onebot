@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #
 # Build from the repository root:
-#   docker build -f deploy/Dockerfile -t dsh-onebot:0.3.0-rc.2 .
+#   docker build -f deploy/Dockerfile -t dsh-onebot:0.2.0 .
 #
 # The runtime image contains:
 #   - the @deepseek-ai/dsh CLI at the version required by the plugin;
@@ -14,6 +14,7 @@
 # workspace (mounted at /workspace) is independent and can use its own PVC.
 
 ARG NODE_IMAGE=docker.io/library/node:24.22.3-trixie
+ARG APP_VERSION=0.2.0
 ARG DSH_VERSION=0.3.0-rc.2
 ARG PNPM_VERSION=10.15.1
 
@@ -49,14 +50,16 @@ COPY dsh-onebot/ ./
 
 FROM ${NODE_IMAGE}
 
+ARG APP_VERSION=0.2.0
 ARG DSH_VERSION
 ARG IMAGE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="DSH OneBot bot" \
       org.opencontainers.image.description="DeepSeek Harness Web profile with the local OneBot v11 self-programming bot bundle" \
       org.opencontainers.image.source="https://github.com/BaiMeow/dsh-onebot" \
-      org.opencontainers.image.version="${DSH_VERSION}" \
-      org.opencontainers.image.revision="${IMAGE_REVISION}"
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${IMAGE_REVISION}" \
+      io.dsh.version="${DSH_VERSION}"
 
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \

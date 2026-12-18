@@ -64,6 +64,18 @@ function formatTime(ms, timeZone) {
   }
 }
 
+const READ_ONLY_ONEBOT_ACTION_PREFIXES = ['get_', 'can_send_', 'check_']
+
+/**
+ * Whether a raw OneBot v11 action is a read-only query that does not mutate state.
+ * @param {unknown} action OneBot action name.
+ */
+export function isReadOnlyOneBotAction(action) {
+  if (typeof action !== 'string') return false
+  const normalized = action.trim().toLowerCase()
+  return READ_ONLY_ONEBOT_ACTION_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+}
+
 function isNonAdminRestricted(context) {
   return context !== undefined && context.isAdmin !== true && context.approved !== true
 }
@@ -97,7 +109,7 @@ export function createOneBotTools({
 }) {
   const sendMessageTool = defineTool({
     name: ONEBOT_SEND_MESSAGE_TOOL,
-    description: 'Send a message to a QQ private chat or group via OneBot v11. Your normal assistant text output is NOT delivered to QQ; call this tool whenever you want to reply to a QQ user or proactively push a message (e.g. from a scheduled task). If an incoming group message does not need a response, simply do not call this tool. QQ does not render Markdown: write concise plain text without code fences or backticks.',
+    description: 'Send a message to a QQ private chat or group via OneBot v11. Your normal assistant text output is NOT delivered to QQ; call this tool whenever you want to reply to a QQ user or proactively push a message (e.g. from a scheduled task). If an incoming group message does not need a response, simply do not call this tool. QQ does not render Markdown: write concise plain text without code fences or backticks, using short conversational sentences and avoiding long or complex clauses.',
     parameters: {
       chatKey: {
         type: 'string',
@@ -105,7 +117,7 @@ export function createOneBotTools({
       },
       text: {
         type: 'string',
-        description: 'Plain text content to send. Provide either text or segments.',
+        description: 'Plain text content to send. Use short, natural sentences suitable for QQ chat; avoid long, complex sentences or nested clauses. Provide either text or segments.',
       },
       segments: {
         type: 'array',
@@ -409,6 +421,13 @@ export function createOneBotTools({
         : {}
       const transport = getTransport()
       const context = getRequestContext(exec?.agent)
+      if (isNonAdminRestricted(context) && !isReadOnlyOneBotAction(action)) {
+        return {
+          ok: false,
+          action,
+          error: '非管理员消息在获得管理员审批前只能调用只读 OneBot 查询动作。请先调用 onebot_admin_approval。',
+        }
+      }
       try {
         const data = await transport.request(action, params, { connection: context?.connection })
         return { ok: true, action, data: data ?? null }
@@ -482,9 +501,14 @@ export function createOneBotTools({
         if (parsedChat === undefined) {
           return { ok: false, task: null, error: `无效的 chatKey "${chatKey}"。` }
         }
+        if (isNonAdminRestricted(context) && parsedChat.key !== context.chatKey) {
+          return { ok: false, task: null, error: '非管理员消息在获得管理员审批前只能为当前聊天创建定时任务。请先调用 onebot_admin_approval。' }
+        }
         if (!isTargetAllowed(config, parsedChat.key)) {
           return { ok: false, task: null, error: `目标聊天 "${parsedChat.key}" 不在允许的聊天列表中。` }
         }
+      } else if (isNonAdminRestricted(context)) {
+        return { ok: false, task: null, error: '非管理员消息在获得管理员审批前只能为当前聊天创建定时任务。请先调用 onebot_admin_approval。' }
       }
       try {
         const created = await scheduler.create({
@@ -571,9 +595,17 @@ export function createOneBotTools({
       }],
     },
     isConcurrencySafe: () => false,
-    async execute(args) {
+    async execute(args, exec) {
       const id = String(args?.id ?? '').trim()
-      const deleted = await getScheduler().remove(id)
+      const scheduler = getScheduler()
+      const context = getRequestContext(exec?.agent)
+      if (isNonAdminRestricted(context)) {
+        const existing = scheduler.list().find((item) => item.id === id)
+        if (existing !== undefined && existing.chatKey !== context.chatKey) {
+          return { ok: false, id, deleted: false }
+        }
+      }
+      const deleted = await scheduler.remove(id)
       return { ok: deleted, id, deleted }
     },
   })
@@ -611,11 +643,19 @@ export function createOneBotTools({
       }],
     },
     isConcurrencySafe: () => false,
-    async execute(args) {
+    async execute(args, exec) {
       const config = getConfig()
+      const scheduler = getScheduler()
+      const context = getRequestContext(exec?.agent)
       const id = String(args?.id ?? '').trim()
+      if (isNonAdminRestricted(context)) {
+        const existing = scheduler.list().find((item) => item.id === id)
+        if (existing !== undefined && existing.chatKey !== context.chatKey) {
+          return { ok: false, task: null, error: '非管理员消息在获得管理员审批前只能修改当前聊天的定时任务。请先调用 onebot_admin_approval。' }
+        }
+      }
       try {
-        const updated = await getScheduler().setEnabled(id, args?.enabled === true)
+        const updated = await scheduler.setEnabled(id, args?.enabled === true)
         if (updated === undefined) return { ok: false, task: null, error: `未找到定时任务 #${id}。` }
         return {
           ok: true,

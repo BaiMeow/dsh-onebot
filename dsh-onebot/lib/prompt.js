@@ -156,6 +156,8 @@ export function buildFallbackPrompt(input) {
     loadErrors,
     timeZone,
     senderIsAdmin = false,
+    approvalMode = 'standard',
+    senderTrustedUntil,
   } = input
   const chatKind = parsed.chat.type === 'group' ? `QQ 群 ${parsed.chat.id}` : `QQ 私聊 ${parsed.chat.id}`
   const content = clip(parsed.fullText, 4000)
@@ -175,14 +177,25 @@ export function buildFallbackPrompt(input) {
     ? `\n是否 @ 机器人：${parsed.atMe ? '是' : '否'}`
     : ''
 
+  let permissionLabel = '普通用户'
+  if (senderIsAdmin) {
+    permissionLabel = '管理员'
+  } else if (approvalMode === 'off') {
+    permissionLabel = '普通用户（当前已关闭审批限制）'
+  } else if (senderTrustedUntil === null) {
+    permissionLabel = '普通用户（已获管理员临时授权，本次运行有效）'
+  } else if (typeof senderTrustedUntil === 'number') {
+    permissionLabel = `普通用户（已获管理员临时授权至 ${timestamp(senderTrustedUntil, timeZone)}）`
+  }
+
   return `[OneBot 消息]
 时间：${timestamp(Date.now(), timeZone)}（${timeZone}）
 聊天：${chatKind}
 聊天键：${parsed.chatKey}${groupAtLine}
 发送者：${parsed.sender.displayName} (QQ ${parsed.userId})
-发送者权限：${senderIsAdmin ? '管理员' : '普通用户'}
+发送者权限：${permissionLabel}
 触发原因：${reasonText(reason)}
-回复方式：你的普通文本输出不会自动发送到 QQ。需要回复时请调用 onebot_send_message（默认发往 ${parsed.chatKey}）；如果不需要回复，直接结束本轮即可。
+回复方式：你的普通文本输出不会自动发送到 QQ。需要回复时请调用 onebot_send_message（默认发往 ${parsed.chatKey}），表达尽量用口语化短句、避免长难句；如果不需要回复，直接结束本轮即可。
 
 [最近消息]
 ${formatHistory(history, timeZone)}
@@ -211,5 +224,30 @@ export function buildSchedulePrompt(task, timeZone) {
     '[任务内容]',
     task.prompt,
   )
+  return lines.join('\n')
+}
+
+/**
+ * Build the continuation prompt delivered to the persistent DSH session after
+ * an admin approves a pending request.
+ * @param {any} entry approved request entry.
+ * @param {string} timeZone IANA time zone.
+ * @returns {string}
+ */
+export function buildApprovedPrompt(entry, timeZone) {
+  const chatKind = entry.chat?.type === 'group' ? `QQ 群 ${entry.chat.id}` : `QQ 私聊 ${entry.chat?.id ?? '未知'}`
+  const chatKey = entry.chat?.key ?? '未知'
+  const lines = [
+    '[管理员审批已通过]',
+    `时间：${timestamp(Date.now(), timeZone)}（${timeZone}）`,
+    `审批编号：#${entry.code}`,
+    `原聊天：${chatKind}`,
+    `原聊天键：${chatKey}`,
+    `原请求者：${entry.requester}`,
+    '说明：管理员已同意以下操作，本回合已预授权放行受限工具。请直接继续完成该操作，并在完成后调用 onebot_send_message 将结果回复到原聊天。',
+    '',
+    '[已批准的操作]',
+    entry.summary,
+  ]
   return lines.join('\n')
 }

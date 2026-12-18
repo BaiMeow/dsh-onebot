@@ -14,7 +14,12 @@ export const Config = Schema.object({
   handlersDir: Schema.string().description('Handler directory inside the workspace, relative to it.').volatile(),
   dataFile: Schema.string().description('JSON state file inside the workspace, relative to it.').volatile(),
   allowedChats: Schema.array(Schema.string()).description('Allowed chat keys such as private:123 or group:456. Empty allows all.').volatile(),
-  admins: Schema.array(Schema.union([Schema.string(), Schema.number()])).description('QQ ids treated as admins: handlers see ctx.isAdmin, and non-admin fallback requests need their approval for state-changing operations.').volatile(),
+  admins: Schema.array(Schema.union([Schema.string(), Schema.number()])).description('QQ ids treated as admins: handlers see ctx.isAdmin, and non-admin fallback requests need their approval for risky operations.').volatile(),
+  approval: Schema.object({
+    mode: Schema.union(['standard', 'strict', 'off']).description('Approval strictness for non-admin requests: standard (high-risk ops only), strict (all state-changing tools), or off (disabled).'),
+    ttlMinutes: Schema.number().min(1).max(1440).step(1).description('How many minutes a pending approval request stays valid before expiring (default 30).'),
+    grantMinutes: Schema.number().min(0).max(1440).step(1).description('Temporary trust window in minutes automatically granted to the requester in the same chat after approval (default 15; 0 for one-shot only).'),
+  }).description('Admin approval behavior for non-admin QQ requests.').volatile(),
   sessionMode: Schema.union(['chat', 'bot']).description('One persistent DSH session per chat or one shared session per bot.').volatile(),
   groupRequireAt: Schema.boolean().description('Only process group messages that mention the bot.').volatile(),
   quoteReply: Schema.boolean().description('Quote the triggering message in group replies. Private replies are never quoted. Off by default because some OneBot implementations show the quote as an expired message.').volatile(),

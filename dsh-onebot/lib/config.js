@@ -198,6 +198,14 @@ export function normalizeConfig(input) {
     throw new Error('onebot: sessionMode must be "chat" or "bot"')
   }
 
+  const approvalRaw = raw.approval !== null && typeof raw.approval === 'object' && !Array.isArray(raw.approval) ? raw.approval : {}
+  const approvalMode = trimmed(approvalRaw.mode) ?? 'standard'
+  if (approvalMode !== 'standard' && approvalMode !== 'strict' && approvalMode !== 'off') {
+    throw new Error('onebot: approval.mode must be "standard", "strict", or "off"')
+  }
+  const approvalTtlMinutes = optionalInteger(approvalRaw.ttlMinutes, 30, 'approval.ttlMinutes', { min: 1, max: 1440 })
+  const approvalGrantMinutes = optionalInteger(approvalRaw.grantMinutes, 15, 'approval.grantMinutes', { min: 0, max: 1440 })
+
   const maxMessageChars = integerValue(raw.maxMessageChars, 1500, 'maxMessageChars', { min: 50, max: 20000 })
   const historyLimit = integerValue(raw.historyLimit, 12, 'historyLimit', { min: 0, max: 100 })
   const timeZone = trimmed(raw.timeZone) ?? 'Asia/Shanghai'
@@ -217,6 +225,11 @@ export function normalizeConfig(input) {
     sessionMode,
     allowedChats: chatList(raw.allowedChats, 'allowedChats'),
     admins: idList(raw.admins, 'admins'),
+    approval: {
+      mode: approvalMode,
+      ttlMinutes: approvalTtlMinutes,
+      grantMinutes: approvalGrantMinutes,
+    },
     groupRequireAt: booleanValue(raw.groupRequireAt, false, 'groupRequireAt'),
     quoteReply: booleanValue(raw.quoteReply, false, 'quoteReply'),
     mentionInGroup: booleanValue(raw.mentionInGroup, true, 'mentionInGroup'),

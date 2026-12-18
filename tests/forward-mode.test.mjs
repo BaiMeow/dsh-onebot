@@ -215,7 +215,7 @@ test('admin approval commands are consumed before the chat allowlist', async () 
       .filter((segment) => segment.type === 'text')
       .map((segment) => segment.data?.text ?? '')
       .join('')
-    assert.match(text, /没有找到待确认请求 #abcdef/)
+    assert.match(text, /没有找到待审批请求 #abcdef/)
   } finally {
     await harness.cleanup()
   }

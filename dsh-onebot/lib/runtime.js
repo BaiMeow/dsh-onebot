@@ -13,7 +13,7 @@ import { chatAllowed, userAllowed } from './config.js'
 import { HandlerEngine, serializeError } from './handlers.js'
 import { SessionBrain } from './llm.js'
 import { oneBotId, parseIncomingEvent, segmentToDisplay, splitText } from './onebot.js'
-import { RecentHistory, buildFallbackPrompt, buildSchedulePrompt } from './prompt.js'
+import { RecentHistory, buildApprovedPrompt, buildFallbackPrompt, buildSchedulePrompt } from './prompt.js'
 import { ScheduleManager } from './scheduler.js'
 import { JsonState } from './state.js'
 import { createOneBotTools } from './tools.js'
@@ -144,6 +144,10 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
           concurrency: config.llm.maxConcurrency,
         },
         schedules: scheduler.summary(),
+        approval: {
+          mode: config.approval.mode,
+          ...approvals.summary(),
+        },
         settings,
         lastError: lastError === undefined
           ? undefined
@@ -153,6 +157,8 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
   })
   const approvals = new ApprovalQueue({
     logger,
+    ttlMs: config.approval.ttlMinutes * 60_000,
+    grantMs: config.approval.grantMinutes * 60_000,
     sendPrivate: (adminId, text, connection) => sendRaw(
       { type: 'private', id: adminId, key: `private:${adminId}` },
       text,
@@ -160,6 +166,18 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
       { record: false },
     ),
     sendChat: (chat, text, connection) => sendRaw(chat, text, connection, { record: false }),
+    onApproved: (entry) => runApprovedContinuation(entry),
+    onDenied: (entry) => {
+      if (disposed || !entry.chat) return
+      void sendRaw(
+        entry.chat,
+        `管理员未同意编号 #${entry.code} 的操作请求。`,
+        entry.connection,
+        { record: false },
+      ).catch((error) => {
+        logger.warn(`[onebot] could not send the denial notice to ${entry.chat.key}: ${error?.message ?? error}`)
+      })
+    },
   })
 
   function chatTitleFor(parsed) {
@@ -371,6 +389,9 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
   async function runFallback(parsed, connection, outcome, currentSeq) {
     const sessionId = brain.sessionIdFor(parsed.chatKey, parsed.selfId)
     const senderIsAdmin = config.admins.includes(parsed.userId)
+    const trust = senderIsAdmin
+      ? { trusted: true }
+      : approvals.isTrusted({ userId: parsed.userId, chatKey: parsed.chatKey })
     const prompt = buildFallbackPrompt({
       parsed,
       history: historyForFallback(parsed.chatKey, currentSeq),
@@ -382,17 +403,25 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
       loadErrors: outcome.loadErrors ?? [],
       timeZone: config.timeZone,
       senderIsAdmin,
+      approvalMode: config.approval.mode,
+      senderTrustedUntil: !senderIsAdmin && trust.trusted ? trust.expiresAt : undefined,
     })
 
     const approvalContext = {
       isAdmin: senderIsAdmin,
-      requestApproval: (summary, signal) => approvals.request({
+      approved: senderIsAdmin || config.approval.mode === 'off' || trust.trusted,
+      requestApproval: (summary) => approvals.submit({
         adminIds: config.admins.filter((adminId) => adminId !== parsed.selfId),
         summary,
         requester: `${parsed.sender.displayName} (QQ ${parsed.userId})`,
+        requesterId: parsed.userId,
         chat: parsed.chat,
         connection,
-        signal,
+        payload: {
+          sessionId,
+          parsed,
+          title: chatTitleFor(parsed),
+        },
       }),
     }
 
@@ -426,6 +455,43 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
       }
       return
     }
+  }
+
+  async function runApprovedContinuation(entry) {
+    if (disposed || !config.llm.enabled) return
+    const chatKey = entry.chat?.key
+    if (!chatKey) return
+    const sessionId = entry.payload?.sessionId || brain.sessionIdFor(chatKey, lastSelfId)
+    const title = entry.payload?.title || (entry.chat.type === 'group' ? `QQ 群 ${entry.chat.id}` : `QQ 私聊 ${entry.chat.id}`)
+    const prompt = buildApprovedPrompt(entry, config.timeZone)
+    await enqueue(chatKey, async () => {
+      if (disposed) return
+      const requestContext = {
+        chat: entry.chat,
+        chatKey,
+        connection: entry.connection,
+        parsed: entry.payload?.parsed,
+        replied: false,
+      }
+      logger.info(`[onebot] resuming approved request #${entry.code} in session ${sessionId}`)
+      try {
+        await brain.ask({
+          sessionId,
+          prompt,
+          title,
+          approvalContext: { isAdmin: false, approved: true },
+          requestContext,
+        })
+      } catch (error) {
+        noteError('approval-resume', error)
+        logger.error(`[onebot] approved continuation failed for #${entry.code}: ${error?.stack ?? error}`)
+        if (!requestContext.replied) {
+          try {
+            await sendRaw(entry.chat, `管理员已同意 #${entry.code}，但继续执行时出错了，请稍后再试。`, entry.connection, { record: false })
+          } catch {}
+        }
+      }
+    })
   }
 
   async function runScheduledTask(task) {
@@ -509,6 +575,8 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
     if (await approvals.handleCommand({
       text: parsed.text,
       isAdmin: config.admins.includes(parsed.userId),
+      userId: parsed.userId,
+      replyTo: parsed.replyTo,
       chat: parsed.chat,
       connection,
     })) return
@@ -634,6 +702,10 @@ export function createRuntime({ ctx, config: initialConfig, logger }) {
     brain.setConfig(nextConfig)
     history.setLimit(nextConfig.historyLimit)
     scheduler.setTimeZone(nextConfig.timeZone)
+    approvals.updateOptions({
+      ttlMs: nextConfig.approval.ttlMinutes * 60_000,
+      grantMs: nextConfig.approval.grantMinutes * 60_000,
+    })
   }
 
   return {

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-onebot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "OneBot v11 bridge for DSH: workspace code handlers first, persistent DSH session as the self-programming fallback",
   "repository": {
